@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Zanjerobot Canal Inspection Report — {{ metadata.source_file }}</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 2rem; color: #222; max-width: 1100px; }
+    h1 { color: #1f77b4; }
+    h2 { color: #333; border-bottom: 1px solid #ccc; padding-bottom: 0.3rem; }
+    h3 { color: #555; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 1.5rem; }
+    th, td { border: 1px solid #ccc; padding: 0.4rem 0.7rem; text-align: left; font-size: 0.9rem; }
+    th { background: #f0f4fa; }
+    tr:nth-child(even) { background: #f9f9f9; }
+    img { max-width: 100%; height: auto; margin: 0.5rem 0 1rem; display: block; }
+    .severity-significant { color: #d62728; font-weight: bold; }
+    .severity-moderate    { color: #ff7f0e; }
+    .severity-minor       { color: #888800; }
+    .severity-negligible  { color: #888; }
+    .map-link { display: inline-block; margin: 0.5rem 0; padding: 0.5rem 1rem;
+                background: #1f77b4; color: white; text-decoration: none; border-radius: 4px; }
+    .map-link:hover { background: #155a8a; }
+  </style>
+</head>
+<body>
+
+<h1>Canal Inspection Report</h1>
+
+<h2>Survey Metadata</h2>
+<table>
+  <tr><td><b>Source file</b></td><td>{{ metadata.source_file }}</td></tr>
+  <tr><td><b>Survey date</b></td><td>{{ metadata.date_range[0][:10] }}</td></tr>
+  <tr><td><b>Date/time range</b></td><td>{{ metadata.date_range[0] }} – {{ metadata.date_range[1] }}</td></tr>
+  <tr><td><b>Downscan pings</b></td><td>{{ metadata.downscan_rows }}</td></tr>
+  <tr><td><b>Has sidescan</b></td><td>{{ "Yes" if metadata.has_sidescan else "No" }}</td></tr>
+  {% if metadata.has_sidescan %}
+  <tr><td><b>Sidescan pings</b></td><td>{{ metadata.sidescan_rows }}</td></tr>
+  {% endif %}
+  <tr><td><b>GPS bounding box</b></td>
+      <td>Lat {{ "%.5f"|format(metadata.gps_bbox.lat_min) }}–{{ "%.5f"|format(metadata.gps_bbox.lat_max) }},
+          Lon {{ "%.5f"|format(metadata.gps_bbox.lon_min) }}–{{ "%.5f"|format(metadata.gps_bbox.lon_max) }}</td></tr>
+  <tr><td><b>Survey length</b></td><td>{{ "%.0f"|format(summary.total_survey_length_m) }} m</td></tr>
+  {% if summary.flagged_window_fraction is defined and summary.flagged_window_fraction is not none %}
+  <tr><td><b>Section flagged</b></td>
+      <td>
+          {{ "%.0f"|format(summary.flagged_window_fraction * 100) }}% of {{ "%.0f"|format(summary.window_m) }} m windows flagged
+          ({{ summary.n_flagged_windows }}/{{ summary.n_windows }});
+          {{ "%.2f"|format(summary.zones_per_100m) }} candidate zones/100 m</td></tr>
+  <tr><td></td><td><em>No clean/dirty verdict is produced &mdash; the corpus labels are
+      administrative (a survey is called dirty because it is scheduled for cleaning, not
+      because sediment was measured), so no cutoff fitted to them means anything. Triage on
+      the percentage. Detections scale with ping density &mdash; survey at a consistent
+      speed.</em></td></tr>
+  {% endif %}
+  <tr><td><b>Obstruction zones detected</b></td><td>{{ summary.n_obstruction_zones }}</td></tr>
+  <tr><td><b>Obstructed length</b></td>
+      <td>{{ "%.1f"|format(summary.obstructed_length_m) }} m
+          ({{ "%.1f"|format(summary.obstructed_fraction * 100) }}% of survey)</td></tr>
+</table>
+
+<h2>Depth Profiles</h2>
+<img src="../02_downscan/figures/depth_raw.png" alt="Raw depth profile">
+<img src="../02_downscan/figures/depth_bandpass.png" alt="Bandpass-filtered depth profile">
+
+<h2>Obstruction Detection</h2>
+<img src="../02_downscan/figures/obstruction_zones_profile.png" alt="Obstruction zones on depth profile">
+
+{% if summary.n_obstruction_zones > 0 %}
+<h3>Detected Zones</h3>
+<table>
+  <tr>
+    <th>#</th><th>Start (m)</th><th>End (m)</th><th>Length (m)</th>
+    <th>Mean offset (cm)</th><th>Max offset (cm)</th>
+    <th>Direction</th><th>Severity</th><th>Mode</th>
+  </tr>
+  {% for z in summary.zones %}
+  <tr>
+    <td>{{ loop.index }}</td>
+    <td>{{ "%.0f"|format(z.start_distance_m) }}</td>
+    <td>{{ "%.0f"|format(z.end_distance_m) }}</td>
+    <td>{{ "%.0f"|format(z.length_m) }}</td>
+    <td>{{ "%.1f"|format(z.mean_offset_m * 100) }}</td>
+    <td>{{ "%.1f"|format(z.max_offset_m * 100) }}</td>
+    <td>{{ z.direction }}</td>
+    <td class="severity-{{ z.severity }}">{{ z.severity }}</td>
+    <td>{{ z.detection_mode }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p><em>No obstruction zones detected.</em></p>
+{% endif %}
+
+<h2>Spectral Analysis</h2>
+<img src="../02_downscan/figures/fft_psd.png" alt="FFT PSD">
+<img src="../02_downscan/figures/fft_sliding_window.png" alt="Sliding-window spectral energy">
+
+{% if has_sidescan %}
+<h2>SideScan Imagery</h2>
+<img src="../03_sidescan/figures/sidescan_waterfall.png" alt="Raw sidescan waterfall">
+<img src="../03_sidescan/figures/sidescan_corrected.png" alt="Corrected sidescan (EGN)">
+<img src="../03_sidescan/figures/edge_detection.png" alt="Edge detection overlay">
+<img src="../03_sidescan/figures/bottom_validation.png" alt="Bottom detection validation">
+
+<h2>Cross-Sensor Correlation</h2>
+<img src="../04_integration/cross_sensor_plot.png" alt="Cross-sensor depth + backscatter">
+{% endif %}
+
+{% if detections_panel %}{{ detections_panel|safe }}
+
+{% endif %}{% if evaluation_panel %}{{ evaluation_panel|safe }}
+
+{% endif %}<h2>Interactive Map</h2>
+<a class="map-link" href="../04_integration/canal_map.html" target="_blank">Open interactive map</a>
+
+</body>
+</html>

@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zanjerobot"
+version = "0.1.0"
+description = "Canal bed inspection pipeline using consumer-grade sonar"
+requires-python = ">=3.11"
+dependencies = [
+    # PINNED: 0.1.8 decodes side-scan 12 samples narrower (2800 vs 2812 per ping), which shifts
+    # every window and changes detections; the shipped detector was trained on 0.1.7 imagery.
+    "sonarlight==0.1.7",
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "scipy>=1.10",
+    "matplotlib>=3.7",
+    "scikit-image>=0.21",
+    # PINNED: models/object_detector.joblib was pickled with 1.8.0; other versions warn on load
+    # and are not guaranteed to load it correctly.
+    "scikit-learn~=1.8.0",
+    "joblib>=1.3",
+    "folium>=0.15",
+    "rasterio>=1.3",
+    "click>=8.0",
+    "pyyaml>=6.0",
+    "jinja2>=3.1",
+    "pymavlink>=2.4",   # reads ArduPilot .BIN logs (Here4 positions, --bin)
+]
+
+[project.optional-dependencies]
+pdf = ["weasyprint"]
+basemap = ["contextily"]
+notebook = ["ipyleaflet>=0.18", "ipywidgets>=8", "plotly>=5"]
+cnn = ["torch>=2.0", "torchvision>=0.15"]
+dev = ["pytest"]
+
+[project.scripts]
+zanjerobot = "zanjerobot.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["zanjerobot*"]

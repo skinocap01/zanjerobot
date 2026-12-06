@@ -1,0 +1,133 @@
+# Survey manifest for `zanjerobot batch`. One entry = one reach = one results/<id>/ dir.
+#
+# Paths resolve against THIS FILE's directory (the repo root), so raw files live under
+# data/ (see data/README.md). runs.yaml resolves against the repo root too.
+# See zanjerobot/stages/batch.py.
+#
+# This is NOT runs.yaml: that one requires a clean|dirty label on every entry and
+# feeds the superseded tuning framework.
+#
+# Ids were renamed on 2026-09-03 to drop the clean/dirty wording: "dirty" meant
+# SCHEDULED FOR CLEANING, not measured sediment, so the ids were asserting a
+# finding the data does not support — and they are the CV group stamped on every
+# label polygon. The old->new mapping is in run_renames.json; re-run
+# `zanjerobot rename-runs` to change them again. The Mesa speed-condition ids
+# (Auto/CurrentSpd/FullSpd) were kept: they describe how the survey was driven,
+# which is a fact about the survey, not a claim about the bed.
+#
+# exclude: is deliberately EMPTY everywhere. Every band picked before the
+# 2026-08-18 path_distance fix was read off a figure drawn on the old, inflated
+# distance axis and now points somewhere else — they must be re-picked per run
+# against the corrected axis before being written back here.
+#
+# half_width_m is set only where a traced centerline exists (centerlines/<run>.json).
+# The Mesa reaches have none, so the canal trim is skipped for them regardless of
+# what W says.
+
+surveys:
+  # --- New site, 2026-07-07/08. Clean reach; 17.8 km from the dirty reach. -------
+  - id: newsite_reach1_0707
+    sources: ["data/2026-07-07 Canal Test/Sonar_clean_2026-07-08_08.20.11.sl3"]
+    bins: ["data/2026-07-07 Log Files/2026-07-08_Phoenix_clean_Arizona_canal_test.BIN"]
+    half_width_m: 7.3
+    # Portage 2026-09-24: slows from ~1640 m (depth runs deep, 1.5-1.9 m, on the approach),
+    # stops ~1650-1690 m, then 67 s + 198 s GPS gaps while carried ~33 m to 1721 m; relaunch
+    # runs slow to ~1825 m but reads a steady 0.7 m bed. Band has a few metres' margin.
+    # NB exclude also reaches sidescan (exclude_spec), unlike keep_only.
+    exclude: [[1630, 1740]]
+    # keep_only added 2026-09-24 (downscan only; sidescan untouched). Phoenix: last ~60 m drift to the wall, 2.3 m spike at pull-out.
+    # Picked from the boat's offset from the traced centerline (walls ~7.3 m) and depth.
+    keep_only: [0, 5050]
+
+  # --- New site, 2026-07-07. THREE FILES OF ONE ~3.8 km TRANSECT, kept separate. -
+  # Their seams measure 1 m / 9 s (dirty1 -> dirty2, a recorder rollover) and
+  # 28 m / 28 min (dirty2 -> dirty3). run_ingest CAN merge them into one survey —
+  # list all three under `sources:` on a single entry — but they are left split
+  # here on purpose: merging re-stamps the `run` on every label polygon and
+  # invalidates the extracted features. Note that while they stay split, holding
+  # one out in leave-one-run-out trains on water 1-28 m away, which is a
+  # within-survey claim rather than an across-site one.
+  # Both .BIN parts go to every tile: they are one GPS track split across logs,
+  # and run_ingest drops the pings a log does not cover.
+  - id: newsite_reach2_tile1_0707
+    normalize_group: reach2   # one survey, three files (two portages): one side-scan range normalizer (2026-11-05)
+    sources: ["data/2026-07-07 Canal Test/Sonar_dirty_2026-07-07_18.23.25.sl3"]
+    bins: &dirty_bins
+      - "data/2026-07-07 Log Files/2026-7-7_Phoenix_dirty_Arizona_canal_test_part_1.BIN"
+      - "data/2026-07-07 Log Files/2026-7-7_Phoenix_dirty_Arizona_canal_test_part_2.BIN"
+    half_width_m: 7.2
+    exclude: []
+    # keep_only added 2026-09-24 (downscan only; sidescan untouched). Glendale 1: first ~30 m 4-4.5 m off centre, last ~20 m at the wall.
+    # Picked from the boat's offset from the traced centerline (walls ~7.3 m) and depth.
+    keep_only: [35, 1173]
+
+  - id: newsite_reach2_tile2_0707
+    normalize_group: reach2   # one survey, three files (two portages): one side-scan range normalizer (2026-11-05)
+    sources: ["data/2026-07-07 Canal Test/Sonar_dirty_2026-07-07_19.13.37.sl3"]
+    bins: *dirty_bins
+    half_width_m: 7.3
+    exclude: []
+    # keep_only added 2026-09-24 (downscan only; sidescan untouched). Glendale 2: first ~15 m at the wall; from ~730 m 4-7 m off centre and 2 m deep (pull-out).
+    # Picked from the boat's offset from the traced centerline (walls ~7.3 m) and depth.
+    keep_only: [20, 725]
+
+  - id: newsite_reach2_tile3_0707
+    normalize_group: reach2   # one survey, three files (two portages): one side-scan range normalizer (2026-11-05)
+    sources: ["data/2026-07-07 Canal Test/Sonar_dirty_2026-07-07_20.05.47.sl3"]
+    bins: *dirty_bins
+    half_width_m: 7.3
+    exclude: []
+    # keep_only added 2026-09-24 (downscan only; sidescan untouched). Glendale 3: first ~20 m 6-7 m off centre, last ~20 m at the wall.
+    # Picked from the boat's offset from the traced centerline (walls ~7.3 m) and depth.
+    keep_only: [30, 2463]
+
+  # --- Mesa Dr, 2026-02-24. Six clean replicates across three speed conditions. --
+  # No RTK on this day; the .BIN still gives the Here4 track, which is what the
+  # repointing needs. No traced centerline, so no canal trim.
+  - id: mesa_Auto1
+    sources: ["data/2026-02-24 Canal Test/Sonar_2026-02-24_MesasDr_Clean_Auto1.sl3"]
+    bins: ["data/2026-02-24_MesaDr_Logs/2026-02-24_MesaDr_Clean_Auto1.BIN"]
+    exclude: []
+
+  - id: mesa_Auto2
+    sources: ["data/2026-02-24 Canal Test/Sonar_2026-02-24_MesaDr_Clean_Auto2.sl3"]
+    bins: ["data/2026-02-24_MesaDr_Logs/2026-02-24_MesaDr_Clean_Auto2.BIN"]
+    exclude: []
+
+  - id: mesa_CurrentSpd1
+    sources: ["data/2026-02-24 Canal Test/Sonar_2026-02-24_MesaDr_Clean_CurrentSpd1.sl3"]
+    bins: ["data/2026-02-24_MesaDr_Logs/2026-02-24_MesaDr_Clean_CurrentSpd1.BIN"]
+    exclude: []
+
+  - id: mesa_CurrentSpd2
+    sources: ["data/2026-02-24 Canal Test/Sonar_2026-02-24_MesaDr_Clean_CurrentSpd2.sl3"]
+    bins: ["data/2026-02-24_MesaDr_Logs/2026-02-24_MesaDr_Clean_CurrentSpd2.BIN"]
+    exclude: []
+
+  - id: mesa_FullSpd1
+    sources: ["data/2026-02-24 Canal Test/Sonar_2026-02-24_MesaDr_Clean_FullSpd1.sl3"]
+    bins: ["data/2026-02-24_MesaDr_Logs/2026-02-24_MesaDr_Clean_FullSpd1.BIN"]
+    exclude: []
+
+  - id: mesa_FullSpd2
+    sources: ["data/2026-02-24 Canal Test/Sonar_2026-02-24_MesaDr_Clean_FullSpd2.sl3"]
+    bins: ["data/2026-02-24_MesaDr_Logs/2026-02-24_MesaDr_Clean_FullSpd2.BIN"]
+    exclude: []
+
+  # --- Mesa Dr, 2025-11-07. The dirty counterpart to the six above; the corpus's
+  # cleanest clean/dirty separation (70.0% of windows flagged against 0.0-6.2%).
+  - id: mesa_reach1_1107
+    sources: ["data/2025-11-07 Canal Test/Sonar_2025-11-07.sl3"]
+    bins: ["data/2025-11-07 Log File/2025-11-07_AZ_Canal_Dirty.BIN"]
+    exclude: []
+
+# Not listed, deliberately — three former results/ directories were stale duplicates,
+# not surveys. Each had been produced from a .sl3 that an entry above already owns, so
+# on 2026-09-02 they were moved to archive/stale-runs/:
+#   dirty1        = newsite_reach2_tile1_0707's .sl3 (identical output)
+#   nov7          = newsite_reach2_tile1_0707's .sl3 (NOT the 2025-11-07 file its name
+#                   implies; 38,404 rows against tile1's 36,007, so it also predates
+#                   the current speed gate)
+#   reprocess_out = newsite_reach1_0707's .sl3
+# They must never reach the master feature table, which is why concat_features refuses
+# a run id that appears in two inputs.

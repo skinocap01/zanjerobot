@@ -1,0 +1,199 @@
+reference_point:
+  latitude: 33.50565
+  longitude: -111.82092
+  label: "Mesa Drive canal crossing"
+  # The reference point sets the origin of the distance axis (where distance = 0 m).
+  # Changing it shifts the x-axis labels on depth profiles and distance-based zone
+  # boundaries, but does NOT affect depth values, detection results, FFT output, or
+  # GPS coordinates attached to detected zones. Those derive from raw sonar data and
+  # the lat/lon track, not from the distance axis.
+  #
+  # Hard requirement: in comparison mode (zanjerobot compare), all input files in a single
+  # invocation share the same reference point so their distance axes align for
+  # per-sample subtraction. The pipeline enforces this automatically.
+
+depth_cleaning:
+  spike_factor: 4.0
+  min_depth: 0.1 # meters; startup/air-bubble noise below this is interpolated over
+  resample_dx: 0.1 # meters
+  # Local deep-side despiking. spike_factor above is global and relative, so it stops
+  # firing as the canal deepens; measured, it removed 0 pings on the two deepest runs,
+  # which carry +125..+164 cm false-deep excursions (second bottom return / lost lock).
+  # Those were producing FALSE shallowing zones: repairing them took mesa_FullSpd1 from
+  # 3.22% to 0.00% of canal affected. ONE-SIDED — a deposit is a shallow excursion and
+  # must never be despiked away.
+  deep_window: 201 # pings (clean_depth runs before resampling)
+  deep_k: 4.0 # robust sigmas (1.4826 x rolling MAD)
+  deep_floor_m: 0.30 # metres; absolute floor so a quiet bed's tiny MAD cannot bite
+
+bandpass_filter:
+  cutoff_short: 0.3 # meters (spatial wavelength); must be > 2 * resample_dx (Nyquist)
+  cutoff_long: 50.0 # meters
+  order: 4
+
+obstruction_detection:
+  depth_threshold: 0.05 # meters (comparison mode)
+  min_zone_length: 2.0 # meters
+  # CALIBRATED 2026-09-02 (was the 0.5-5.0 "placeholder — calibrate empirically").
+  # Swept window length x band across all 11 surveys, scored by run-level AUC (one
+  # median per survey, 7 clean vs 4 dirty — no pseudo-replication):
+  #   0.5-2 m -> 0.86   2-5 m -> 0.89   0.5-5 m -> 0.82   7-13 m -> 0.21-0.54
+  # The short bands carry the separation; a band near 10 m carries none. NOTE this
+  # ratio is DIAGNOSTIC ONLY: it feeds fft_sliding_window.png and the retired tuning
+  # framework. detect_shallowing_zones never reads it, so changing these moves no
+  # zone, no % sedimented and no verdict.
+  obstruction_band_min: 0.5 # meters (wavelength)
+  obstruction_band_max: 2.0 # meters (wavelength)
+
+sidescan:
+  nadir_blank_m: 0.3 # calibrate empirically; see Stage 3b notes
+  egn_smoothing_window: 51 # pings
+  heading_smooth_window: 21 # pings, Savitzky-Golay window for GPS heading
+  heading_smooth_order: 2 # Savitzky-Golay polynomial order
+  edge_gaussian_sigma: 2.0 # pixels
+  edge_roi_buffer_m: 50.0 # meters, buffer around each obstruction zone for edge detection
+  canny_low: null # auto-compute from ROI statistics if null
+  canny_high: null
+  canal_trim_enabled: true
+  canal_trim_half_width_m: 8.5 # meters, half canal wall-to-wall. Used by CLI / non-notebook runs;
+                               # reprocess.ipynb passes its own CANAL_HALF_WIDTH_M, which overrides this.
+                               # A run's ACTUAL W is recorded in <run>/03_sidescan/canal_trim.json.
+  # Deliberately null. This is ONE global path applied to every run, so pointing it
+  # at any single reach silently mis-frames every other run (n_signed/s_along come
+  # out garbage with no error). Centerlines are per-run now: the notebook writes
+  # centerlines/<run>.json and the run's 03_sidescan/canal_trim.json, and
+  # label-ingest / extract-features / integration all resolve from those.
+  canal_centerline_geojson: null
+
+# Subsystem 4: sidescan OBJECT detector (object vs background per 2 m window).
+# Sediment is the downscan pipeline's job — this block never produces "% sedimented".
+# min_ground_range_m / wall_margin_m exclude the two zones that counterfeit the
+# bright→dark object signature with no object present (nadir specular → water-column
+# gap → bed; wall specular line → trimmed beyond-wall dark). Both are recorded in the
+# model sidecar, so a trained model carries the domain it is valid on.
+objects:
+  # lda -> rf on 2026-09-03. `lda` trained on ONE annotator's full label store was the
+  # WORST of four options measured against the blinded adjudication grid, out-of-fold:
+  # rf 0.282, lda 0.196 PR-AUC, a gap whose paired CI excludes zero. Model CLASS is not
+  # otherwise identifiable on this corpus (four evaluations, four different winners —
+  # docs/tested-and-rejected.md entry 10), so this is chosen as the option never measured
+  # worst, not as a winner. ALWAYS score models out-of-fold: rf inflates +0.232 PR-AUC
+  # in-sample against this grid, lda only +0.087.
+  # model_kind — lda | logreg | rf | linear_probe
+  #   linear_probe = StandardScaler + 1:3-weighted logistic regression on the frozen
+  #   VGG19 embedding ("LR512"); pair it with feature_set: vgg19
+  # rf -> linear_probe on 2026-10-04: pre-registered test v3 PASSED on tile3's blinded
+  # grid (PR-AUC 0.595 vs the RF's 0.473, delta +0.122 CI [+0.069, +0.166]; ~+0.07 with
+  # the chain fold cut ranked out), and more precise than the RF on all four runs.
+  # docs/ML/2026-10-04-linear-probe-RESULTS.md. RF baseline (model_kind rf, feature_set
+  # acoustic): models/object_detector_rf_chain_2026-11-05.*. Both retrained 2026-11-05 on the
+  # shared-preprocessing results/; the H3-era models are in archive/models_pre_shared_2026-11-05/
+  # (re-fit on the new tree: whole grid still favors linear_probe, held-out margin shrank;
+  # Amendment A1 of docs/ML/2026-09-27-linear-probe-pre-registration-v3.md).
+  model_kind: linear_probe
+  # feature_set — full | acoustic | context | vgg19
+  #   full / acoustic / context = subsets of the 17 hand-made features
+  #     (acoustic drops depth / ground_range / n_signed and generalizes across runs)
+  #   vgg19 = the 512-number frozen VGG19 embedding; run `zanjerobot embed-windows` first
+  feature_set: vgg19
+  min_ground_range_m: 1.0 # inner (nadir) exclusion; measured to STRENGTHEN the signal
+  wall_margin_m: 1.6 # outer exclusion, inside |n| <= W from the centerline
+  cv_buffer_m: 7.5 # seam buffer: training rows this close to the held-out fold are dropped
+  cv_blocks: 5 # NUMBER OF FOLDS (80/20 rotation). With cv_mode chain: the equal lengths
+               # the end-to-end chain of runs is cut into. With block: pieces per run.
+               # --cv-blocks overrides per run.
+  cv_mode: chain # chain | group | block | auto | both. chain = runs laid end to end in
+                 # canal order, cut into cv_blocks equal lengths (2026-09-23). Spatial
+                 # scope: detect-objects / score-grid score each window with the fold
+                 # whose held-out stretch contains it. --cv-mode overrides.
+  # Consensus training, ON by default since 2026-09-03. Train only on windows BOTH
+  # annotators label the same class; drop disagreements, and drop windows the second
+  # annotator never covered (unadjudicated, NOT confirmed background). Confirmed on three
+  # independent evaluations — the last being the blinded adjudication grid, which owes
+  # nothing to either annotator's polygons. Opt out per-run with `--no-consensus`.
+  # A path set here that does not exist is a hard error, never a silent fallback.
+  consensus_with: labels/by_annotator/mz.geojson
+  # PAIRED with consensus_with, do not change one alone. Measured out-of-fold on the
+  # blinded grid: consensus+leaf5 0.362 > consensus+leaf1 0.336 > full+leaf1 0.314 >
+  # full+leaf5 0.301. leaf=5 was SELECTED ON THAT GRID and Bonferroni-corrected
+  # (+0.002..+0.049), but the grid is also the only instrument available to check it
+  # against, so the +0.026 is not independently validated. See tested-and-rejected.md #11.
+  # Used only when model_kind is rf.
+  rf_min_samples_leaf: 5
+  # max_f1 | recall_at_least | fixed. fixed since 2026-10-04 (was max_f1, 0.200). The
+  # other two policies set the threshold on the training POLYGONS, which miss about half
+  # the objects, so the threshold lands too high (52% of grid objects found). 0.0629
+  # (~0.063) is the highest threshold reaching 70% recall over all four blinded grids
+  # pooled (3,179 mid-canal cells), which shows on the map as ~65% recall / ~42%
+  # precision with ~28% of the canal flagged; held out across the 5 chain stretches,
+  # recall 67% / precision 37%. Per stretch it varies (reach1 55%, tile3 57%, tile2 94%
+  # recall). docs/ML/2026-10-05-deployment-threshold.md (full sweep 50-95%).
+  threshold_policy: fixed
+  threshold_recall: 0.8 # used when policy == recall_at_least
+  # Re-derived 2026-11-05 with the SAME rule (highest threshold reaching 70% cell recall over
+  # both reaches, retrained VGG19 classifier): 0.0839 on the shared-preprocessing tree with ONE
+  # range normalizer per survey (0.0916 with per-recording normalizers that morning; 0.06294877
+  # on the original tree). docs/ML/2026-11-05-deployment-threshold-rederived-per-survey.md
+  threshold_fixed: 0.08394881 # used when policy == fixed (truncated, not rounded up, so
+                              # the object cell that sets the 70% point stays flagged)
+  min_windows: 2 # a detection needs this many touching above-threshold windows
+  balanced_weights: false # leave OFF: p(object) must stay calibrated at true prevalence
+  # Label store `zanjerobot batch`'s objects step stamps onto the scoring table's
+  # class/group columns (05_objects/windows.csv, extract-features --all-windows).
+  # Scoring does not use class/group -- train-detector reads a SEPARATE --labels file.
+  windows_labels: labels/by_annotator/zw.geojson
+
+severity:
+  minor: 0.05 # 5 cm
+  moderate: 0.10 # 10 cm
+  significant: 0.15 # 15 cm
+
+# Localized-shallowing section detector (spec 2026-07-14). Reports the FRACTION of
+# windows overlapping a shallowing zone — there is no clean/dirty verdict, dropped
+# 2026-09-02: the corpus labels are administrative (a survey is "dirty" because it is
+# scheduled for cleaning, not because sediment was measured), so no cutoff fitted to
+# them means anything. window_m 25 -> 10 m: a 25 m tile dilates each zone beyond the
+# ground it covers, overstating the affected length.
+# Detections scale with ping density — survey at a consistent speed.
+# edge_trim_m removes launch/recovery wall artifacts at each survey end; swept 15/20/25 m
+# on the labeled runs (2026-07-16), 15 m gave the best clean/dirty margin (+1.2 pp, separates);
+# more trim backfires by shrinking the window count on short surveys. Since 2026-10-27 the
+# readings themselves are CUT (they used to stay in, with only zones inside the ends ignored,
+# so the ends padded the measured length). Since 2026-11-04 it is ONE shared step at ingest:
+# the same time window cuts the ends from BOTH channels (zanjerobot.core.end_trim). The window
+# is measured on the moving (> min_speed_mps) down-scan DGPS track.
+# min_speed_mps drops near-stationary data (dock/launch/recovery/station-keeping) from BOTH
+# channels at ingest since 2026-11-04 (shared with the end trim; zanjerobot.core.end_trim) before
+# detection — out-of-water pings read a bogus shallow depth and jitter the GPS, creating false
+# zones on land. Stationary exclusion only (0.25 m/s), NOT survey-speed filtering (§5k).
+shallowing_detector:
+  threshold_m: 0.05
+  min_coherence_length_m: 0.5
+  window_m: 10.0
+  edge_trim_m: 15.0
+  min_speed_mps: 0.25
+
+  # Reference bed (2026-09-23): shallowing is measured from the deep side of the readings
+  # in a centred sliding window of bed_window_m (its bed_percentile; 100 = strict max),
+  # not from the bandpass residual's zero line (the 50 m floor, which a deposit lifts).
+  # bed_window_m 0 = the old zero line. A deposit longer than the window becomes the bed.
+  # Unrelated to window_m above (the fixed reporting tiles).
+  # Swept 2026-09-23, % of measured length, 11 surveys (zero line -> max -> p95):
+  #   window  Mesa Feb (6 cleaned)   Mesa Nov 2025   newsite_reach1
+  #    5 m    0-0.26 -> 0-1.4 -> 0-1.3    8.4 -> 20.4 -> 18.4   2.0 -> 3.8 -> 2.9
+  #   10 m    0-0.26 -> 0.4-4.0 -> 0-2.4  8.4 -> 28.6 -> 25.0   2.0 -> 10.1 -> 7.9
+  #   20 m    0-0.26 -> 3.2-10 -> 1.3-6.1 8.4 -> 44.6 -> 33.1   2.0 -> 19.1 -> 14.1
+  # The bed sits ~1.5 sigma of bed roughness above the zero line, so the effective
+  # threshold is below threshold_m; the deep excursions setting it are 2-5 m wide.
+  # The deepening layer (2026-09-11) was retired the same day: nothing is deeper than
+  # this bed.
+  bed_window_m: 10.0
+  bed_percentile: 95.0
+
+dpi: 300 # figure resolution (dots per inch)
+
+# PDF companions next to each PNG. OFF: the PDF of a large sidescan waterfall embeds a
+# multi-megapixel raster, and that write stalls with Errno 60 on cloud-synced folders
+# (iCloud/Dropbox/OneDrive) — it killed the two biggest surveys of an 11-survey batch.
+# Set true if you need vector figures and your output root is on local disk.
+save_pdf: false

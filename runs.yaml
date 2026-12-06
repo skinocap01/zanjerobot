@@ -1,0 +1,71 @@
+# Segments are derived from the runs' `segment:` fields — there is no separate segments
+# block (a centerline is fit per segment from its runs; detection is origin-invariant, so
+# no per-segment reference point is needed).
+runs:
+  - id: clean_auto1
+    path: "data/2026-02-24 Canal Test/Sonar_2026-02-24_MesasDr_Clean_Auto1.sl3"
+    label: clean
+    segment: mesa_dr
+    condition: auto        # nominal survey condition; replicates share a condition
+  - id: clean_auto2
+    path: "data/2026-02-24 Canal Test/Sonar_2026-02-24_MesaDr_Clean_Auto2.sl3"
+    label: clean
+    segment: mesa_dr
+    condition: auto
+  - id: clean_currentspd1
+    path: "data/2026-02-24 Canal Test/Sonar_2026-02-24_MesaDr_Clean_CurrentSpd1.sl3"
+    label: clean
+    segment: mesa_dr
+    condition: current_spd
+  - id: clean_currentspd2
+    path: "data/2026-02-24 Canal Test/Sonar_2026-02-24_MesaDr_Clean_CurrentSpd2.sl3"
+    label: clean
+    segment: mesa_dr
+    condition: current_spd
+  - id: clean_fullspd1
+    path: "data/2026-02-24 Canal Test/Sonar_2026-02-24_MesaDr_Clean_FullSpd1.sl3"
+    label: clean
+    segment: mesa_dr
+    condition: full_spd
+  - id: clean_fullspd2
+    path: "data/2026-02-24 Canal Test/Sonar_2026-02-24_MesaDr_Clean_FullSpd2.sl3"
+    label: clean
+    segment: mesa_dr
+    condition: full_spd
+  - id: dirty_nov7
+    path: "data/2025-11-07 Canal Test/Sonar_2025-11-07.sl3"
+    label: dirty
+    segment: mesa_dr
+    compare_with: clean_auto1  # optional: co-located clean baseline for the comparison cross-check
+  # --- new_clean: one continuous ~3.4 mi clean run, SPATIALLY SPLIT for a frozen hold-out (B4).
+  #     Both entries read the SAME .sl3; the split is along-canal (first/second half of the
+  #     centerline-projected extent, cut after ECEF projection). Single pass, no replicate →
+  #     excluded from repeatability; no condition. ---
+  - id: clean_new1a
+    path: "data/2026-07-07 Canal Test/Sonar_clean_2026-07-08_08.20.11.sl3"
+    label: clean
+    segment: new_clean
+    split: first_half        # in the clean pool; participates in tuning/scoring
+  - id: clean_new1b_HOLDOUT
+    path: "data/2026-07-07 Canal Test/Sonar_clean_2026-07-08_08.20.11.sl3"
+    label: clean
+    segment: new_clean
+    split: second_half
+    holdout: true            # tuning.py REFUSES to score this unless --unlock-holdout is passed;
+                             #   report ONCE, at the final config, as the out-of-sample number (B4)
+  # --- new_dirty: 3 contiguous tiles of one ~6.5 mi stretch, no co-located clean ---
+  - id: dirty_new1
+    path: "data/2026-07-07 Canal Test/Sonar_dirty_2026-07-07_18.23.25.sl3"
+    label: dirty
+    segment: new_dirty
+    tile_order: 1            # NW-driven sequence by collection time; endpoints abut
+  - id: dirty_new2
+    path: "data/2026-07-07 Canal Test/Sonar_dirty_2026-07-07_19.13.37.sl3"
+    label: dirty
+    segment: new_dirty
+    tile_order: 2
+  - id: dirty_new3
+    path: "data/2026-07-07 Canal Test/Sonar_dirty_2026-07-07_20.05.47.sl3"
+    label: dirty
+    segment: new_dirty
+    tile_order: 3
